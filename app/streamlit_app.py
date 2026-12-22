@@ -25,6 +25,12 @@ st.set_page_config(page_title="Incrementality lab", layout="wide")
 BLUE, ORANGE, GREY, INK = "#257de0", "#f47230", "#9aa0a6", "#1f2328"
 
 
+def stat(col, label, value, note):
+    """A metric with a short note under it."""
+    col.metric(label, value)
+    col.caption(note)
+
+
 @st.cache_data
 def results():
     return json.loads((OUT / "results.json").read_text(encoding="utf-8"))
@@ -75,13 +81,13 @@ st.caption("How to plan marketing experiments and measure what a campaign really
 
 geo, did = R["geo_synthetic_control"], R["difference_in_differences"]
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("False positives when peeking daily", f"{R['power_and_peeking']['peeking_false_positive']:.0%}",
-          "should be 5%", delta_color="off")
-c2.metric("Sample saved by CUPED", f"{R['cuped']['sample_saving']:.0%}", "same answer, less noise", delta_color="off")
-c3.metric("Last-click overstates return", f"{R['holdout_vs_last_click']['last_click_overstatement']:.1f}x",
-          "vs a randomised holdout", delta_color="off")
-c4.metric("Geo test 90% interval coverage", f"{geo['coverage_90']:.0%}",
-          f"over {geo['reps']} simulated markets", delta_color="off")
+stat(c1, "False positives when peeking daily", f"{R['power_and_peeking']['peeking_false_positive']:.0%}",
+          "should be 5%")
+stat(c2, "Sample saved by CUPED", f"{R['cuped']['sample_saving']:.0%}", "same answer, less noise")
+stat(c3, "Last-click overstates return", f"{R['holdout_vs_last_click']['last_click_overstatement']:.1f}x",
+          "vs a randomised holdout")
+stat(c4, "Geo test 90% interval coverage", f"{geo['coverage_90']:.0%}",
+          f"over {geo['reps']} simulated markets")
 
 tabs = st.tabs(["Size a test", "Peeking", "Attribution vs holdout", "Geo test", "Staggered rollouts", "How it works"])
 
@@ -161,14 +167,16 @@ with tabs[2]:
     with b:
         m1, m2, m3 = st.columns(3)
         m1.metric("Last-click return per rupee", f"{au['last_click']:.2f}")
-        m2.metric("Holdout estimate", f"{h['iroas']:.2f}",
-                  f"90% interval {h['iroas_interval'][0]:.2f} to {h['iroas_interval'][1]:.2f}", delta_color="off")
+        stat(m2, "Holdout estimate", f"{h['iroas']:.2f}",
+                  f"90% interval {h['iroas_interval'][0]:.2f} to {h['iroas_interval'][1]:.2f}")
         m3.metric("Truth (known in the simulation)", f"{au['truth']:.2f}")
         df = pd.DataFrame({"Method": ["Last-click attribution", "Holdout estimate", "Truth"],
                            "Return": [au["last_click"], h["iroas"], au["truth"]]})
         ch = alt.Chart(df).mark_bar(cornerRadiusEnd=4).encode(
-            y=alt.Y("Method", sort=None, title=None), x=alt.X("Return", title="Revenue per rupee of spend"),
-            color=alt.Color("Method", scale=alt.Scale(range=[ORANGE, BLUE, GREY]), legend=None),
+            y=alt.Y("Method", sort=None, title=None, axis=alt.Axis(labelLimit=220)),
+            x=alt.X("Return", title="Revenue per rupee of spend"),
+            color=alt.Color("Method", legend=None, scale=alt.Scale(
+                domain=["Last-click attribution", "Holdout estimate", "Truth"], range=[ORANGE, BLUE, GREY])),
             tooltip=["Method", alt.Tooltip("Return", format=".2f")])
         st.altair_chart(ch.properties(height=200), width="stretch")
     hv = R["holdout_vs_last_click"]
@@ -181,10 +189,10 @@ with tabs[3]:
     ex = geo["example"]
     st.subheader("A campaign in five cities, measured with synthetic control")
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Estimated lift", f"{ex['lift']:.1%}", f"truth {ex['true_lift']:.0%}", delta_color="off")
+    stat(m1, "Estimated lift", f"{ex['lift']:.1%}", f"truth {ex['true_lift']:.0%}")
     m2.metric("90% interval", f"{ex['interval'][0]:.1%} to {ex['interval'][1]:.1%}")
-    m3.metric("Before-and-after says", f"{ex['before_after']:+.1%}", "Diwali was just before launch", delta_color="off")
-    m4.metric("Return per rupee", f"{ex['iroas']:.2f}", f"truth {ex['true_iroas']:.2f}", delta_color="off")
+    stat(m3, "Before-and-after says", f"{ex['before_after']:+.1%}", "Diwali was just before launch")
+    stat(m4, "Return per rupee", f"{ex['iroas']:.2f}", f"truth {ex['true_iroas']:.2f}")
     s = table("geo_series.csv")
     s["date"] = pd.to_datetime(s["date"])
     long = s.melt("date", ["actual", "synthetic"], "Series", "Sales")
@@ -232,29 +240,34 @@ with tabs[4]:
         color=alt.Color("Method:N", scale=alt.Scale(range=[BLUE, GREY]), legend=alt.Legend(orient="top", title=None)),
         xOffset=alt.XOffset("Method:N"),
         tooltip=["Method", "rel_week", alt.Tooltip("estimate", format=".3f"), alt.Tooltip("truth", format=".3f")])
-    bars = base.mark_rule(opacity=0.5).encode(y="lo:Q", y2="hi:Q", color=alt.Color("Method:N", legend=None),
-                                              xOffset=alt.XOffset("Method:N"))
+    bars = base.mark_rule(opacity=0.5).encode(
+        y="lo:Q", y2="hi:Q", xOffset=alt.XOffset("Method:N"),
+        color=alt.Color("Method:N", scale=alt.Scale(range=[BLUE, GREY]), legend=alt.Legend(orient="top", title=None)))
     truth = alt.Chart(es[es["method"] == "callaway_santanna"]).mark_line(strokeDash=[4, 4], color=INK).encode(
         x="rel_week:Q", y="truth:Q")
     st.altair_chart((bars + pts + truth).properties(height=320), width="stretch")
+    st.caption("Dashed line: the true effect. Bars: 95% intervals.")
     exd = did["examples"][kind]
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("True average effect", f"{exd['true_att']:.3f}")
     m2.metric("Static TWFE", f"{exd['twfe']['estimate']:.3f}")
     m3.metric("Callaway-Sant'Anna", f"{exd['callaway_santanna']:.3f}")
-    m4.metric("Pre-trend test p-value", f"{exd['pretrend_p_bootstrap']:.2f}", "wild cluster bootstrap", delta_color="off")
+    stat(m4, "Pre-trend test p-value", f"{exd['pretrend_p_bootstrap']:.2f}", "wild cluster bootstrap")
     mc = pd.DataFrame(did["monte_carlo"]).T.loc[list(names)]
+    err = (lambda v: "0.000" if abs(v) < 0.0005 else f"{v:+.3f}")
     show = pd.DataFrame({
         "Scenario": [names[k] for k in mc.index],
-        "TWFE average error": mc["twfe_bias"].map("{:+.3f}".format),
-        "TWFE 95% coverage": mc["twfe_covered"].map("{:.0%}".format),
-        "C-S average error": mc["cs_bias"].map("{:+.3f}".format),
-        "C-S 95% coverage": mc["cs_covered"].map("{:.0%}".format),
-        "Pre-trend test rejects": mc["pretrend_reject"].map("{:.0%}".format),
-        "Usual clustered test rejects": mc["pretrend_reject_naive"].map("{:.0%}".format)})
+        "TWFE error": mc["twfe_bias"].map(err),
+        "TWFE coverage": mc["twfe_covered"].map("{:.0%}".format),
+        "C-S error": mc["cs_bias"].map(err),
+        "C-S coverage": mc["cs_covered"].map("{:.0%}".format),
+        "Pre-trend flagged, bootstrap": mc["pretrend_reject"].map("{:.0%}".format),
+        "Pre-trend flagged, usual test": mc["pretrend_reject_naive"].map("{:.0%}".format)})
     st.dataframe(show, hide_index=True, width="stretch")
-    st.caption(f"{did['reps']} simulated panels per scenario. With only 28 states, the usual clustered Wald test "
-               "for pre-trends raises false alarms far more often than 5%; the wild cluster bootstrap does not.")
+    st.caption(f"{did['reps']} simulated panels per scenario. Error: average estimate minus the truth. Coverage: share "
+               "of 95% intervals that contain the truth. With trends truly parallel, the pre-trend test should flag about "
+               "5% of panels; with only 28 states the usual clustered Wald test flags far more, the wild cluster "
+               "bootstrap does not.")
 
 # ------------------------------------------------------------------ about
 with tabs[5]:
