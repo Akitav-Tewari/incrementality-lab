@@ -121,7 +121,7 @@ with tabs[0]:
             x=alt.X("Relative lift", axis=alt.Axis(format="%")),
             y=alt.Y("Power", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
             tooltip=[alt.Tooltip("Relative lift", format=".1%"), alt.Tooltip("Power", format=".0%")])
-        rule = alt.Chart(pd.DataFrame({"y": [power]})).mark_rule(strokeDash=[4, 4], color=GREY).encode(y="y")
+        rule = alt.Chart(pd.DataFrame({"Power": [power]})).mark_rule(strokeDash=[4, 4], color=GREY).encode(y="Power")
         st.altair_chart((ch + rule).properties(height=280, title="Chance of detecting each possible true lift"),
                         width="stretch")
     st.caption(f"In the lab's simulation, pre-period spend correlated {R['cuped']['rho']:.2f} with test-period "
